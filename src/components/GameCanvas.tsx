@@ -57,7 +57,7 @@ function drawPlaneSprite(
 
   ctx.translate(drawW * 0.965, drawH * 0.54);
   const half = drawH * 0.4 * (0.35 + 0.65 * Math.abs(Math.cos(nowMs * 0.02)));
-  ctx.strokeStyle = 'rgba(191, 243, 238, 0.85)';
+  ctx.strokeStyle = 'rgba(255, 214, 222, 0.85)';
   ctx.lineWidth = 3;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -305,9 +305,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         const cpY = h - (h - tailY) * 0.025;
 
         const fillGrad = ctx.createLinearGradient(0, tailY, 0, h);
-        fillGrad.addColorStop(0, 'rgba(15, 181, 166, 0.42)');
-        fillGrad.addColorStop(0.55, 'rgba(15, 181, 166, 0.22)');
-        fillGrad.addColorStop(1, 'rgba(15, 181, 166, 0.06)');
+        fillGrad.addColorStop(0, 'rgba(229, 5, 57, 0.42)');
+        fillGrad.addColorStop(0.55, 'rgba(229, 5, 57, 0.22)');
+        fillGrad.addColorStop(1, 'rgba(229, 5, 57, 0.06)');
 
         ctx.beginPath();
         ctx.moveTo(padLeft, h - padBottom);
@@ -319,7 +319,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
         ctx.save();
         ctx.shadowBlur = 0;
-        ctx.strokeStyle = '#0fb5a6';
+        ctx.strokeStyle = '#e50539';
         ctx.lineWidth = 3.8;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -370,7 +370,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             <p className="text-[13px] text-[#c5cad6]">Próxima ronda a começar</p>
             <div className="w-48 sm:w-56 h-[5px] rounded-full bg-[#36393f] overflow-hidden">
               <div
-                className="h-full bg-[#ffb238] rounded-full"
+                className="h-full bg-[#e50539] rounded-full"
                 style={{ width: `${Math.max(0, Math.min(100, waitProgress * 100))}%` }}
               />
             </div>

@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, Menu, X } from 'lucide-react';
-import { AdminPanelModal } from './components/AdminPanelModal';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChartColumn, Menu, MessageSquare, X } from 'lucide-react';
 import { BrandWordmark } from './components/Brand';
 import { GameCanvas } from './components/GameCanvas';
 import { BetControlPanel } from './components/BetControlPanel';
-import { SessionPanel } from './components/SessionPanel';
+import { LiveBetsSidebar } from './components/LiveBetsSidebar';
+import { SimulatedChat } from './components/SimulatedChat';
+import { StudyPanel } from './components/StudyPanel';
 import { MultiplierHistoryBar } from './components/MultiplierHistoryBar';
 import { GameMenuDropdown } from './components/GameMenuDropdown';
 import {
@@ -12,37 +13,13 @@ import {
   GameMenuModals,
   USER_AVATAR_OPTIONS,
 } from './components/GameMenuModals';
-import { EntryGateModals } from './components/EntryGateModals';
-import {
-  LivePushBanner,
-  NotificationInboxModal,
-} from './components/UserNotificationCenter';
-import { PartnerModal } from './components/PartnerModal';
-import {
-  AppConfigData,
-  BroadcastNotificationRecord,
-  createOnlineSession,
-  DEFAULT_APP_CONFIG,
-  detectDeviceLabel,
-  getOrCreatePlayerId,
-  getOrCreatePlayerTag,
-  getOrCreateSessionId,
-  HTTP_URL_PATTERN,
-  subscribeActiveNotifications,
-  subscribeAppConfig,
-  updateOnlineSession,
-} from './services/firestoreService';
-import {
-  buildRegistrationConfirmedNotification,
-  dispatchSystemNotification,
-  subscribeDeviceToFcmPush,
-  subscribeForegroundFcmMessages,
-} from './services/pushNotificationService';
+import { ENTRY_STORAGE_KEY, EntryGateModals } from './components/EntryGateModals';
 import {
   BetSlotState,
   GamePhase,
   LiveBetRow,
   MyBetRecord,
+  PreviousRound,
   RoundHistoryItem,
   WinToast,
 } from './types/game';
@@ -52,6 +29,7 @@ import {
   generateCrashPoint,
   multiplierAtTime,
 } from './utils/gameMath';
+import { generateSimulatedBets } from './utils/simulatedPlayers';
 import { soundEngine } from './utils/sound';
 
 const INITIAL_START_BALANCE = 1000;
@@ -60,12 +38,13 @@ const MIN_BET_AMOUNT = 1;
 const MAX_BET_AMOUNT = 25000;
 const WAIT_DURATION_MS = 5000;
 const CRASH_PAUSE_MS = 3200;
+const MAX_SESSION_ROUNDS = 1000;
 
 export default function App() {
   const [entryGatePassed, setEntryGatePassed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     try {
-      return window.sessionStorage.getItem('voomoz_entry_done_v4') === 'true';
+      return window.sessionStorage.getItem(ENTRY_STORAGE_KEY) === 'true';
     } catch {
       return false;
     }
@@ -79,8 +58,17 @@ export default function App() {
   const [roundNumber, setRoundNumber] = useState<number>(1);
 
   const MAX_HISTORY_ROUNDS = 26;
-  const [history, setHistory] = useState<RoundHistoryItem[]>([]);
+  const [history, setHistory] = useState<RoundHistoryItem[]>(() =>
+    // Rondas de exemplo, geradas com a mesma fórmula do jogo.
+    Array.from({ length: MAX_HISTORY_ROUNDS }, (_, i) => ({
+      id: `inicial-${i}`,
+      multiplier: generateCrashPoint(),
+      timestamp: Date.now(),
+    }))
+  );
   const [liveBets, setLiveBets] = useState<LiveBetRow[]>([]);
+  const [previousRound, setPreviousRound] = useState<PreviousRound | null>(null);
+  const [sessionRounds, setSessionRounds] = useState<number[]>([]);
   const [myBets, setMyBets] = useState<MyBetRecord[]>([]);
   const [winToasts, setWinToasts] = useState<WinToast[]>([]);
   const [showSecondPanel, setShowSecondPanel] = useState<boolean>(true);
@@ -113,299 +101,15 @@ export default function App() {
   const [animationEnabled, setAnimationEnabled] = useState<boolean>(true);
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [activeMenuModal, setActiveMenuModal] = useState<ActiveMenuModal>(null);
-  const [dockNotice, setDockNotice] = useState<string | null>(null);
   const [userAvatar, setUserAvatar] = useState(USER_AVATAR_OPTIONS[0]);
-  // Real-time Firebase: Live Config, Online Presence, Push Notifications & Admin Panel
-  const sessionIdRef = useRef<string>(getOrCreateSessionId());
-  const playerIdRef = useRef<string>(getOrCreatePlayerId());
-  const playerTagRef = useRef<string>(getOrCreatePlayerTag());
-  const deviceLabelRef = useRef<string>(detectDeviceLabel());
-  const highestBalanceRef = useRef<number>(INITIAL_START_BALANCE);
-
-  const [appConfig, setAppConfig] = useState<AppConfigData>(DEFAULT_APP_CONFIG);
-  const [partnerOpen, setPartnerOpen] = useState<boolean>(false);
-  const [registeredPhone, setRegisteredPhone] = useState<string | null>(() => {
-    try {
-      return window.localStorage.getItem('voomoz_registered_phone_v1');
-    } catch {
-      return null;
-    }
-  });
-  const [adminOpen, setAdminOpen] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const hash = window.location.hash.toLowerCase();
-    const path = window.location.pathname.toLowerCase();
-    const params = new URLSearchParams(window.location.search);
-    return hash === '#admin' || path === '/admin' || params.get('admin') === '1';
-  });
-  const logoTapTimestampsRef = useRef<number[]>([]);
-  const [notificationsOpen, setNotificationsOpen] = useState<boolean>(false);
-  const [liveNotifications, setLiveNotifications] = useState<BroadcastNotificationRecord[]>([]);
-  const [localNotifications, setLocalNotifications] = useState<BroadcastNotificationRecord[]>([]);
-  const [activePushBanner, setActivePushBanner] = useState<BroadcastNotificationRecord | null>(null);
-  const bannerTimerRef = useRef<number>(0);
-  const [seenNotifIds, setSeenNotifIds] = useState<string[]>(() => {
-    try {
-      const raw = window.localStorage.getItem('voomoz_seen_notifs_v1');
-      return raw ? (JSON.parse(raw) as string[]) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [browserNotifPermission, setBrowserNotifPermission] = useState<
-    NotificationPermission | 'unsupported'
-  >(() => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
-    return window.Notification.permission;
-  });
-
-  const seenNotifIdsRef = useRef<string[]>(seenNotifIds);
-  seenNotifIdsRef.current = seenNotifIds;
-  const registeredPhoneRef = useRef<string | null>(registeredPhone);
-  registeredPhoneRef.current = registeredPhone;
-  const soundEnabledRef = useRef<boolean>(soundEnabled);
-  soundEnabledRef.current = soundEnabled;
-  const appConfigRef = useRef<AppConfigData>(appConfig);
-  appConfigRef.current = appConfig;
-
-  const markNotificationsSeen = useCallback((ids: string[]) => {
-    if (ids.length === 0) return;
-    setSeenNotifIds((prev) => {
-      const merged = Array.from(new Set([...prev, ...ids])).slice(-80);
-      try {
-        window.localStorage.setItem('voomoz_seen_notifs_v1', JSON.stringify(merged));
-      } catch {
-        // ignore storage errors
-      }
-      return merged;
-    });
-  }, []);
-
-  const presentNotification = useCallback(
-    (
-      record: BroadcastNotificationRecord,
-      options?: { storeLocally?: boolean; playSound?: boolean; showBanner?: boolean }
-    ) => {
-      const storeLocally = options?.storeLocally ?? true;
-      const playSound = options?.playSound ?? true;
-      const showBanner = options?.showBanner ?? true;
-
-      if (storeLocally) {
-        setLocalNotifications((prev) =>
-          [record, ...prev.filter((item) => item.notificationId !== record.notificationId)].slice(
-            0,
-            25
-          )
-        );
-      }
-
-      if (showBanner) {
-        setActivePushBanner(record);
-        window.clearTimeout(bannerTimerRef.current);
-        bannerTimerRef.current = window.setTimeout(() => {
-          setActivePushBanner((curr) =>
-            curr?.notificationId === record.notificationId ? null : curr
-          );
-        }, 10000);
-      }
-
-      if (playSound && soundEnabledRef.current) {
-        soundEngine.playCashout();
-      }
-
-      const registerUrl =
-        record.actionUrl && HTTP_URL_PATTERN.test(record.actionUrl)
-          ? record.actionUrl
-          : appConfigRef.current.registrationUrl;
-
-      void dispatchSystemNotification({
-        title: record.title,
-        body: record.body,
-        type: record.type,
-        registerUrl,
-        tag: record.notificationId,
-      });
-    },
-    []
-  );
-
-  // As notificações abrem sempre a janela com os avisos, nunca o link direto.
-  const openPartner = useCallback(() => setPartnerOpen(true), []);
-
-  const handleRequestBrowserNotifPermission = useCallback(async () => {
-    const res = await subscribeDeviceToFcmPush(sessionIdRef.current, true);
-    setBrowserNotifPermission(res.permission);
-  }, []);
-
-  const handleSecretAdminLogoTap = useCallback(() => {
-    const now = Date.now();
-    const recent = [...logoTapTimestampsRef.current.filter((t) => now - t < 2500), now];
-    logoTapTimestampsRef.current = recent;
-    if (recent.length >= 5) {
-      logoTapTimestampsRef.current = [];
-      setMenuOpen(false);
-      setAdminOpen(true);
-    }
-  }, []);
-
-  // Purge legacy cached keys from older versions so stale state never resurfaces
-  useEffect(() => {
-    try {
-      const legacyKeys = [
-        'voomoz_age_verified_18_v1',
-        'voomoz_age_verified_18_v2',
-        'voomoz_vip_entered_v1',
-        'voomoz_vip_entered_v2',
-      ];
-      legacyKeys.forEach((k) => {
-        window.localStorage.removeItem(k);
-        window.sessionStorage.removeItem(k);
-      });
-    } catch {
-      // ignore storage limits
-    }
-  }, []);
-
-  // Support opening Admin Panel via #admin hash change
-  useEffect(() => {
-    const onHashChange = () => {
-      if (window.location.hash.toLowerCase() === '#admin') {
-        setAdminOpen(true);
-      }
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
-
-  // Live Firestore App Config subscription (registration links, button labels, bubble threshold)
-  useEffect(() => {
-    return subscribeAppConfig((cfg) => {
-      setAppConfig(cfg);
-    });
-  }, []);
-
-  // Live Firestore Active Broadcast Notifications subscription
-  useEffect(() => {
-    const unsub = subscribeActiveNotifications((all) => {
-      // Avisos de "levantamento" não se aplicam a uma demo com saldo virtual.
-      const items = all.filter((n) => n.type !== 'withdraw');
-      setLiveNotifications(items);
-      if (items.length === 0) return;
-
-      const newestUnseen = items.find((n) => !seenNotifIdsRef.current.includes(n.notificationId));
-      if (newestUnseen) {
-        markNotificationsSeen([newestUnseen.notificationId]);
-        presentNotification(newestUnseen, {
-          storeLocally: false,
-          playSound: true,
-          showBanner: true,
-        });
-      }
-    });
-
-    return () => {
-      unsub();
-    };
-  }, [markNotificationsSeen, presentNotification]);
-
-  // FCM Push Token Registration + Foreground Push Listener + SW Click Action Bridge
-  useEffect(() => {
-    if (!entryGatePassed) return;
-
-    // Auto-register FCM token when browser permission is already granted
-    void subscribeDeviceToFcmPush(sessionIdRef.current, false).then((res) => {
-      setBrowserNotifPermission(res.permission);
-    });
-
-    // Listen for foreground FCM pushes
-    const unsubFcm = subscribeForegroundFcmMessages((incoming) => {
-      if (incoming.type === 'withdraw') return;
-      presentNotification(incoming, { storeLocally: true, playSound: true, showBanner: true });
-    });
-
-    // Clique numa notificação do sistema (?notifAction=...)
-    const params = new URLSearchParams(window.location.search);
-    if (params.has('notifAction')) {
-      openPartner();
-      params.delete('notifAction');
-      const nextSearch = params.toString();
-      window.history.replaceState(
-        null,
-        '',
-        window.location.pathname + (nextSearch ? `?${nextSearch}` : '') + window.location.hash
-      );
-    }
-
-    const onSwMessage = (event: MessageEvent) => {
-      if (event.data?.type === 'NOTIFICATION_ACTION') openPartner();
-    };
-    navigator.serviceWorker?.addEventListener('message', onSwMessage);
-
-    return () => {
-      unsubFcm();
-      navigator.serviceWorker?.removeEventListener('message', onSwMessage);
-    };
-  }, [
-    entryGatePassed,
-    presentNotification,
-    openPartner,
-  ]);
-
-  // Live Online Session Presence in Firestore (mount + 40s heartbeat + pagehide offline)
-  useEffect(() => {
-    const sid = sessionIdRef.current;
-    void createOnlineSession({
-      sessionId: sid,
-      playerTag: playerTagRef.current,
-      balance: balanceRef.current,
-      highestBalance: highestBalanceRef.current,
-      hasReachedGoal: highestBalanceRef.current >= appConfigRef.current.withdrawThreshold,
-      registeredPhone: Boolean(registeredPhoneRef.current),
-      device: deviceLabelRef.current,
-    });
-
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'hidden') return;
-      void updateOnlineSession(sid, {
-        balance: balanceRef.current,
-        highestBalance: highestBalanceRef.current,
-        hasReachedGoal: highestBalanceRef.current >= appConfigRef.current.withdrawThreshold,
-        registeredPhone: Boolean(registeredPhoneRef.current),
-        status: 'online',
-      });
-    }, 40000);
-
-    const handleLeave = () => {
-      void updateOnlineSession(sid, {
-        balance: balanceRef.current,
-        highestBalance: highestBalanceRef.current,
-        hasReachedGoal: highestBalanceRef.current >= appConfigRef.current.withdrawThreshold,
-        registeredPhone: Boolean(registeredPhoneRef.current),
-        status: 'offline',
-      });
-    };
-
-    window.addEventListener('pagehide', handleLeave);
-    return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener('pagehide', handleLeave);
-      handleLeave();
-    };
-  }, []);
-
-  useEffect(() => {
-    highestBalanceRef.current = Math.max(highestBalanceRef.current, balance);
-  }, [balance]);
-
-  const showDockNotice = useCallback((msg: string) => {
-    setDockNotice(msg);
-    window.setTimeout(() => {
-      setDockNotice((curr) => (curr === msg ? null : curr));
-    }, 2400);
-  }, []);
+  const [chatOpen, setChatOpen] = useState<boolean>(false);
+  const [studyOpen, setStudyOpen] = useState<boolean>(false);
 
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
+
+  const liveBetsRef = useRef(liveBets);
+  liveBetsRef.current = liveBets;
 
   const balanceRef = useRef(balance);
   balanceRef.current = balance;
@@ -501,7 +205,7 @@ export default function App() {
     let activeRound = 1;
 
     setCrashPoint(targetCrash);
-    setLiveBets([]);
+    setLiveBets(generateSimulatedBets(activeRound));
 
     const startWaitingRound = (now: number) => {
       currentPhase = 'WAITING';
@@ -566,7 +270,7 @@ export default function App() {
       }
       setSlots(nextSlots);
 
-      setLiveBets(userRows);
+      setLiveBets([...userRows, ...generateSimulatedBets(activeRound)]);
     };
 
     const startFlying = (now: number) => {
@@ -595,6 +299,8 @@ export default function App() {
       setPhase('CRASHED');
       setMultiplier(finalCrash);
       soundEngine.playDeparture();
+      setPreviousRound({ crash: finalCrash, bets: liveBetsRef.current });
+      setSessionRounds((prev) => [...prev, finalCrash].slice(-MAX_SESSION_ROUNDS));
 
       setHistory((prev) => [
         {
@@ -836,39 +542,18 @@ export default function App() {
 
   const hasAnyActiveOrQueuedBet = slots.some((s) => s.status !== 'IDLE');
   const isLowBalance = balance < MIN_BET_AMOUNT && !hasAnyActiveOrQueuedBet;
-  const allNotifications = React.useMemo(() => {
-    const seen = new Set<string>();
-    const combined: BroadcastNotificationRecord[] = [];
-    for (const item of [...liveNotifications, ...localNotifications]) {
-      if (seen.has(item.notificationId)) continue;
-      seen.add(item.notificationId);
-      combined.push(item);
-    }
-    return combined.sort((a, b) => b.createdAtMs - a.createdAtMs);
-  }, [liveNotifications, localNotifications]);
-  const unreadNotificationsCount = allNotifications.filter(
-    (n) => !seenNotifIds.includes(n.notificationId)
-  ).length;
   const handleEntryComplete = useCallback(() => {
     setEntryGatePassed(true);
   }, []);
 
   return (
     <div className="min-h-screen bg-[#0e0e0f] text-[#f4f5f7] flex flex-col">
-      {/* Facebook/Instagram External Browser Redirect + 18+ Age Gate + Terms + Processing */}
       <EntryGateModals onEntryComplete={handleEntryComplete} />
 
       {/* Do not render the VooMoz game until +18, Terms, and Processing have completed */}
       {entryGatePassed && (
         <>
 
-      <LivePushBanner
-        notification={activePushBanner}
-        onDismiss={() => setActivePushBanner(null)}
-        onOpenPartner={openPartner}
-      />
-
-      {/* Exact Official Game Floating Top Cash Out Notification matching IMG_20261206_220853_108_88efd64a.jpg */}
       {winToasts.length > 0 && (
         <div className="pointer-events-none fixed top-2 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-24px)] max-w-[392px] flex flex-col items-center gap-2">
           {winToasts.map((toast) => (
@@ -912,8 +597,8 @@ export default function App() {
       )}
 
       <div className="sticky top-0 z-40 select-none">
-        <header className="h-[52px] bg-[#0d2b2a] border-b border-[#1c4a47] px-2.5 sm:px-4 flex items-center justify-between gap-2">
-        <div onClick={handleSecretAdminLogoTap} className="shrink-0">
+        <header className="h-[50px] bg-[#1b1c1d] border-b border-[#252628] px-2.5 sm:px-4 flex items-center justify-between gap-2">
+        <div className="shrink-0">
           <BrandWordmark className="text-[19px] sm:text-[22px]" />
         </div>
 
@@ -931,14 +616,13 @@ export default function App() {
 
           <button
             type="button"
-            onClick={openPartner}
-            className="h-9 px-3 sm:px-4 rounded-full bg-[#0b7f75] hover:bg-[#0d9488] text-white font-bold text-[12.5px] hidden sm:flex items-center gap-1.5 cursor-pointer shrink-0"
+            onClick={() => setStudyOpen(true)}
+            className="h-9 px-4 rounded-full bg-[#e50539] hover:bg-[#f01a4c] text-white font-bold text-[13px] hidden sm:flex items-center gap-2 cursor-pointer shrink-0"
           >
-            Casa parceira
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ChartColumn className="w-4 h-4" />
+            Como funciona
           </button>
 
-          {/* 1. Official Game Hamburger Menu FIRST */}
           <div className="relative flex items-center">
             <button
               type="button"
@@ -954,15 +638,11 @@ export default function App() {
               }`}
             >
               <Menu className="w-6 h-6 text-white" />
-              {unreadNotificationsCount > 0 && (
-                <span className="absolute top-1 right-0.5 w-2 h-2 rounded-full bg-[#e50539] ring-2 ring-[#1b1c1d]" />
-              )}
             </button>
 
             <GameMenuDropdown
               open={menuOpen}
               onClose={() => setMenuOpen(false)}
-              playerId={playerIdRef.current}
               userAvatar={userAvatar}
               soundEnabled={soundEnabled}
               musicEnabled={musicEnabled}
@@ -971,30 +651,38 @@ export default function App() {
               onToggleMusic={handleToggleMusic}
               onToggleAnimation={handleToggleAnimation}
               onOpenModal={openMenuModal}
-              onOpenNotifications={() => {
+              onOpenStudy={() => {
                 setMenuOpen(false);
-                setNotificationsOpen(true);
-                markNotificationsSeen(allNotifications.map((n) => n.notificationId));
-              }}
-              unreadNotificationsCount={unreadNotificationsCount}
-              onGoHome={() => {
-                setMenuOpen(false);
-                setActiveMenuModal(null);
+                setStudyOpen(true);
               }}
             />
           </div>
 
+          <button
+            type="button"
+            onClick={() => setChatOpen(true)}
+            aria-label="Abrir chat simulado"
+            className="h-8 px-1 rounded-md flex items-center justify-center hover:bg-white/5 cursor-pointer shrink-0"
+          >
+            <MessageSquare className="w-[22px] h-[22px] text-white" />
+          </button>
         </div>
         </header>
         <p className="bg-[#ffb238] text-[#2b1a00] text-center text-[11px] sm:text-[12px] font-bold px-1 py-1">
-          DEMO · Saldo virtual, sem valor monetário. Não pode ser levantado.
+          ESTUDO · Saldo virtual. Sem dinheiro real nem levantamentos.
         </p>
       </div>
 
       {/* Main Game 2-Column Layout (Mobile: History -> Canvas -> Bet Panels -> Live Bets; Desktop: Live Bets Left, Game Right) */}
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-2 sm:px-3 pt-1.5 pb-4 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
         <div className="order-2 lg:order-1 lg:col-span-4 xl:col-span-3">
-          <SessionPanel roundBets={liveBets} myBets={myBets} />
+          <LiveBetsSidebar
+            liveBets={liveBets}
+            previousRound={previousRound}
+            myBets={myBets}
+            phase={phase}
+            multiplier={multiplier}
+          />
         </div>
 
         <div className="order-1 lg:order-2 lg:col-span-8 xl:col-span-9 flex flex-col gap-2 min-w-0">
@@ -1053,72 +741,22 @@ export default function App() {
           </div>
           <button
             type="button"
-            onClick={openPartner}
-            className="sm:hidden h-11 w-full rounded-[14px] bg-[#0b7f75] text-white font-bold text-[13.5px] flex items-center justify-center gap-2 cursor-pointer"
+            onClick={() => setStudyOpen(true)}
+            className="sm:hidden h-11 w-full rounded-[14px] bg-[#e50539] text-white font-bold text-[13.5px] flex items-center justify-center gap-2 cursor-pointer"
           >
-            Casa parceira · Publicidade +18
+            <ChartColumn className="w-4 h-4" />
+            Como funciona o jogo
           </button>
         </div>
       </main>
 
       <footer className="max-w-[1440px] w-full mx-auto px-4 pb-6 text-[12px] text-[#9aa0ad] leading-relaxed">
-        +18. Simulador gratuito com resultados aleatórios e retorno teórico de 97%: a longo prazo, o
-        jogador perde. O site contém links de afiliado. Se o jogo deixar de ser diversão, para e procura
-        ajuda.
+        +18. Projeto de estudo com saldo virtual. Os jogadores e o chat são simulados. O retorno teórico é
+        de 97%: a longo prazo, o jogador perde. Se o jogo deixar de ser diversão, para e procura ajuda.
       </footer>
 
-      {/* Subtle Floating Toast */}
-      {dockNotice && (
-        <div className="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#1f2228]/95 border border-[#383c46] text-xs font-semibold text-white shadow-xl whitespace-nowrap">
-          {dockNotice}
-        </div>
-      )}
-
-      <PartnerModal
-        open={partnerOpen}
-        onClose={() => setPartnerOpen(false)}
-        balance={balance}
-        config={appConfig}
-        sessionId={sessionIdRef.current}
-        device={deviceLabelRef.current}
-        registeredPhone={registeredPhone}
-        onRegistered={(phone) => {
-          setRegisteredPhone(phone);
-          try {
-            window.localStorage.setItem('voomoz_registered_phone_v1', phone);
-          } catch {
-            // ignore storage restrictions
-          }
-          showDockNotice('Contacto guardado. Obrigado!');
-          presentNotification(buildRegistrationConfirmedNotification(phone), {
-            storeLocally: true,
-            playSound: true,
-            showBanner: false,
-          });
-        }}
-      />
-
-      {/* User Notification Inbox & Browser Push Opt-In */}
-      <NotificationInboxModal
-        open={notificationsOpen}
-        onClose={() => setNotificationsOpen(false)}
-        notifications={allNotifications}
-        browserPermission={browserNotifPermission}
-        onRequestBrowserPermission={() => void handleRequestBrowserNotifPermission()}
-        onOpenPartner={openPartner}
-      />
-
-      {/* Complete Real-Time Admin Panel (Painel ADM) */}
-      <AdminPanelModal
-        open={adminOpen}
-        onClose={() => {
-          setAdminOpen(false);
-          if (window.location.hash.toLowerCase() === '#admin') {
-            window.history.replaceState(null, '', window.location.pathname + window.location.search);
-          }
-        }}
-        appConfig={appConfig}
-      />
+      <SimulatedChat open={chatOpen} onClose={() => setChatOpen(false)} lastCrash={previousRound?.crash ?? null} />
+      <StudyPanel open={studyOpen} onClose={() => setStudyOpen(false)} rounds={sessionRounds} myBets={myBets} />
 
       <GameMenuModals
         activeModal={activeMenuModal}

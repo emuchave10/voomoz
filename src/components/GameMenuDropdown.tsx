@@ -2,7 +2,7 @@ import React from 'react';
 import {
   History,
   Music,
-  Bell,
+  ChartColumn,
   UserCircle2,
   Volume2,
 } from 'lucide-react';
@@ -12,7 +12,6 @@ import { ActiveMenuModal } from './GameMenuModals';
 interface GameMenuDropdownProps {
   open: boolean;
   onClose: () => void;
-  playerId: string;
   userAvatar: AvatarOption;
   soundEnabled: boolean;
   musicEnabled: boolean;
@@ -21,9 +20,7 @@ interface GameMenuDropdownProps {
   onToggleMusic: () => void;
   onToggleAnimation: () => void;
   onOpenModal: (modal: ActiveMenuModal) => void;
-  onOpenNotifications?: () => void;
-  unreadNotificationsCount?: number;
-  onGoHome?: () => void;
+  onOpenStudy: () => void;
 }
 
 /** 3-blade airplane propeller outline icon used for "Animação" in Game VooMoz */
@@ -100,7 +97,6 @@ const GameToggle: React.FC<{
 export const GameMenuDropdown: React.FC<GameMenuDropdownProps> = ({
   open,
   onClose,
-  playerId,
   userAvatar,
   soundEnabled,
   musicEnabled,
@@ -109,8 +105,7 @@ export const GameMenuDropdown: React.FC<GameMenuDropdownProps> = ({
   onToggleMusic,
   onToggleAnimation,
   onOpenModal,
-  onOpenNotifications,
-  unreadNotificationsCount,
+  onOpenStudy,
 }) => {
   if (!open) return null;
 
@@ -126,7 +121,6 @@ export const GameMenuDropdown: React.FC<GameMenuDropdownProps> = ({
         aria-label="Menu do jogo"
         className="fixed sm:absolute right-2 sm:right-0 top-[92px] sm:top-full sm:mt-1 w-[312px] sm:w-[328px] max-w-[calc(100vw-16px)] rounded-[10px] bg-[#1b1c1d] border border-[#2a2b2e] shadow-[0_20px_50px_rgba(0,0,0,0.94)] overflow-hidden z-50 select-none"
       >
-        {/* Top Profile Header matching Screenshot_20261208-093103_ab1aaec3.jpg */}
         <div className="px-3.5 py-2.5 bg-[#26282b] flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <PlayerAvatar
@@ -137,7 +131,7 @@ export const GameMenuDropdown: React.FC<GameMenuDropdownProps> = ({
               className="w-[40px] h-[40px] ring-1 ring-[#3d4047]"
             />
             <span className="font-['Roboto',sans-serif] text-[15.5px] font-bold text-white tracking-tight truncate">
-              {playerId}
+              Jogador de estudo
             </span>
           </div>
 
@@ -197,19 +191,15 @@ export const GameMenuDropdown: React.FC<GameMenuDropdownProps> = ({
         {/* Thick Dark Separator Bar */}
         <div className="h-[10px] bg-[#121314]" />
 
-        {/* Exact 6 Menu Items from Screenshot_20261208-093103_ab1aaec3.jpg */}
         <div className="divide-y divide-[#121314] bg-[#1b1c1d]">
           <button
             type="button"
             role="menuitem"
-            onClick={onOpenNotifications}
+            onClick={onOpenStudy}
             className="w-full h-[44px] px-4 hover:bg-[#222428] transition-colors flex items-center gap-3 text-left text-[14.5px] text-white cursor-pointer"
           >
-            <Bell className="w-[19px] h-[19px] text-[#7c7f87] stroke-[1.5] shrink-0" />
-            <span className="truncate">Notificações</span>
-            {Boolean(unreadNotificationsCount) && (
-              <span className="ml-auto text-[12px] font-bold text-[#ffb238]">{unreadNotificationsCount}</span>
-            )}
+            <ChartColumn className="w-[19px] h-[19px] text-[#7c7f87] stroke-[1.5] shrink-0" />
+            <span className="truncate">Como funciona (estudo)</span>
           </button>
 
           <button

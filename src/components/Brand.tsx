@@ -8,7 +8,7 @@ export const BrandWordmark: React.FC<{ className?: string }> = ({ className = 't
   >
     <img src="/icon.svg" alt="" aria-hidden="true" className="h-[1.25em] w-[1.25em]" />
     <span className="text-white">
-      Voo<span className="text-[#ffb238]">Moz</span>
+      Voo<span className="text-[#ff2d55]">Moz</span>
     </span>
   </span>
 );

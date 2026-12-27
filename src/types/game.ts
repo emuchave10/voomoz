@@ -54,3 +54,8 @@ export interface WinToast {
   payout: number;
   slotId: 1 | 2;
 }
+
+export interface PreviousRound {
+  crash: number;
+  bets: LiveBetRow[];
+}
