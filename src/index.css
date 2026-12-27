@@ -1,0 +1,211 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+
+    --game-bg: #08090b;
+    --game-surface: #191a1e;
+    --game-surface-elevated: #2b2d33;
+    --game-surface-deep: #111215;
+    --game-border: #2a2c32;
+    --game-red: #e50539;
+    --game-green: #2cc20a;
+    --game-orange: #e07b04;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--game-bg);
+    color: #ffffff;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  * {
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+  }
+
+  img,
+  svg,
+  canvas,
+  picture,
+  video {
+    pointer-events: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+
+/* Crisp Game VooMoz geometric numerals with strict tabular alignment */
+.font-mono-num {
+  font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1, "cv05" 1;
+}
+
+.font-multiplier {
+  font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1, "cv05" 1;
+}
+
+.font-game-balance {
+  font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1, "cv05" 1;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+.font-game-btn {
+  font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rich high-contrast Game dark matte panel surface */
+.game-panel {
+  background-color: #1b1c1d;
+  border: 1px solid #242528;
+}
+
+/* Exact Official Game VooMoz solid kelly-green Bet button (#28a809 fill + #b2f29e rim) */
+.btn-game-bet {
+  background-color: #28a809;
+  border: 1.5px solid #b2f29e;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.btn-game-bet:hover:not(:disabled) {
+  background-color: #2db50b;
+}
+
+.btn-game-bet:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Exact Official Game VooMoz solid amber-orange Cashout button (#d17206 fill + #f4c17e rim) */
+.btn-game-cashout {
+  background-color: #d17206;
+  border: 1.5px solid #f4c17e;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.btn-game-cashout:hover:not(:disabled) {
+  background-color: #dc7a08;
+}
+
+.btn-game-cashout:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Exact Official Game VooMoz solid crimson Cancelar button (#cb0119 fill + #f47e8c rim) */
+.btn-game-cancel {
+  background-color: #cb0119;
+  border: 1.5px solid #f47e8c;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.btn-game-cancel:hover:not(:disabled) {
+  background-color: #d9031c;
+}
+
+.btn-game-cancel:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.game-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.game-scroll::-webkit-scrollbar-track {
+  background: #101113;
+}
+
+.game-scroll::-webkit-scrollbar-thumb {
+  background: #303238;
+  border-radius: 9999px;
+}
+
+.game-scroll::-webkit-scrollbar-thumb:hover {
+  background: #464952;
+}
+
+@keyframes spin-propeller {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-propeller {
+  animation: spin-propeller 0.65s linear infinite;
+}
+
+@keyframes game-dot-a {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.55);
+    opacity: 0.45;
+  }
+}
+
+@keyframes game-dot-b {
+  0%, 100% {
+    transform: scale(0.55);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-game-dot-a {
+  animation: game-dot-a 0.9s ease-in-out infinite;
+}
+
+.animate-game-dot-b {
+  animation: game-dot-b 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-propeller,
+  .animate-game-dot-a,
+  .animate-game-dot-b {
+    animation: none;
+  }
+}
